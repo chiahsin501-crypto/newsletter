@@ -29,6 +29,8 @@
   iframe{width:100%;height:520px;border:1px solid #ddd;border-radius:6px;background:#fff}
   #login{max-width:360px;margin:80px auto}
   .hide{display:none}
+  #drop{border:2px dashed #9bb3cf;border-radius:8px;padding:16px;margin:8px 0;text-align:center;font-size:14px}
+  #drop.over{background:#e7f1fb;border-color:#1e3a5f}
 </style>
 </head>
 <body>
@@ -78,6 +80,7 @@
     <div class="card"><h2 id="edTitle">新增一期電子報</h2>
       <input id="isId" type="hidden">
       <div class="row"><input id="isSubject" placeholder="信件標題" style="flex:1"></div>
+      <div id="drop">把 <b>.html</b> 電子報檔案拖到這裡，或 <input id="file" type="file" accept=".html,.htm,text/html"></div>
       <textarea id="isHtml" placeholder="內文（HTML）。例如：&lt;p&gt;各位好：&lt;/p&gt;&lt;p&gt;本期重點……&lt;/p&gt;"></textarea>
       <div class="row">
         <button class="btn" onclick="saveIssue()">存草稿</button>
@@ -92,13 +95,13 @@
         <button class="btn light" onclick="newIssue()">清空，寫新的一期</button>
       </div>
       <div id="isMsg"></div>
-      <iframe id="pv" class="hide"></iframe>
+      <iframe id="pv" class="hide" sandbox></iframe>
     </div>
     <div class="card"><h2>各期狀態與成效</h2><table id="issuesT"></table></div>
   </section>
 
   <section id="t-outbox" class="hide">
-    <div class="card"><h2>寄件紀錄（測試模式下的信件）</h2><table id="outT"></table><iframe id="outV" class="hide"></iframe></div>
+    <div class="card"><h2>寄件紀錄（測試模式下的信件）</h2><table id="outT"></table><iframe id="outV" class="hide" sandbox></iframe></div>
   </section>
 </main>
 </div>
@@ -194,6 +197,51 @@ async function saveIssue() {
   loadIssues();
 }
 function preview() { const f = $('pv'); f.classList.remove('hide'); f.srcdoc = $('isHtml').value; }
+// ───── 匯入 HTML 檔案 ─────
+async function importHtml(file) {
+  const say = (t) => ($('isMsg').textContent = t);
+  if (!file) return;
+  if (!/\.html?$/i.test(file.name)) return say('只能匯入 .html 檔案');
+  if ($('isHtml').value.trim() && !confirm('匯入會取代目前的內文，確定嗎？')) return;
+  try {
+    say('讀取檔案中…');
+    const bytes = await file.arrayBuffer();
+    const doc = new DOMParser().parseFromString(new TextDecoder('utf-8').decode(bytes), 'text/html');
+    // 信件不能執行程式，一律移除
+    doc.querySelectorAll('script,iframe,object,embed').forEach((x) => x.remove());
+    doc.querySelectorAll('*').forEach((x) => [...x.attributes].forEach((a) => (/^on/i.test(a.name) || /^\s*javascript:/i.test(a.value)) && x.removeAttribute(a.name)));
+    const warns = [];
+    let n = 0;
+    for (const img of doc.querySelectorAll('img')) {
+      const src = img.getAttribute('src') || '';
+      if (/^https:\/\//i.test(src)) continue;
+      const m = src.match(/^data:(image\/(?:png|jpeg|gif));base64,([\s\S]+)$/i);
+      if (!m) { warns.push(`有一張圖片無法顯示（${img.alt || src.slice(0, 40) || '沒有網址'}），需嵌入 PNG/JPG/GIF 或使用 https 網址`); continue; }
+      say(`上傳第 ${++n} 張圖片…`);
+      const j = await api('/images', { type: m[1].toLowerCase(), data: m[2].replace(/\s/g, '') });
+      if (!j.ok) throw new Error(j.error);
+      img.setAttribute('src', j.url);
+    }
+    const html = '<!DOCTYPE html>\n' + doc.documentElement.outerHTML;
+    if (/data:image\//i.test(html)) warns.push('樣式中仍有嵌入的圖片（例如背景圖），部分信箱不會顯示');
+    if (new Blob([html]).size > 100 * 1024) warns.push('內容超過 100 KB，Gmail 可能截斷信件');
+    if ((doc.body.textContent || '').includes('附件')) warns.push('內文提到「附件」，但系統不能夾帶附件，請改放下載連結');
+    $('isHtml').value = html;
+    if (!$('isSubject').value.trim()) $('isSubject').value = doc.title.trim();
+    preview();
+    say(`已匯入「${file.name}」${n ? `，上傳 ${n} 張圖片` : ''}。請檢查標題和預覽，按「存草稿」後寄測試信。` + (warns.length ? ' 注意：' + warns.join('；') : ''));
+  } catch (e) { say('匯入失敗：' + e.message + '（原本的內文沒有變更）'); }
+}
+$('file').onchange = (e) => { importHtml(e.target.files[0]); e.target.value = ''; };
+// 拖放：整個編輯區都接受檔案；拖到頁面其他地方不會讓瀏覽器開啟檔案
+const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+window.addEventListener('dragover', (e) => { if (hasFiles(e)) { e.preventDefault(); $('drop').classList.add('over'); } });
+window.addEventListener('dragleave', (e) => { if (!e.relatedTarget) $('drop').classList.remove('over'); });
+window.addEventListener('drop', (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault(); $('drop').classList.remove('over');
+  if (token && !$('t-issues').classList.contains('hide')) importHtml(e.dataTransfer.files[0]);
+});
 async function testIssue() {
   if (!$('isId').value) return ($('isMsg').textContent = '請先存草稿');
   const j = await api('/issues/test', { id: Number($('isId').value), to: $('testTo').value });
