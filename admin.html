@@ -157,9 +157,19 @@ async function loadSubs() {
   const j = await api(`/subs?q=${encodeURIComponent($('q').value)}&status=${$('st').value}`);
   $('subsT').innerHTML = '<tr><th>Email</th><th>狀態</th><th>來源</th><th>確認時間</th><th></th></tr>' +
     j.list.map((r) => `<tr><td>${esc(r.email)}</td><td>${STATUS[r.status] || r.status}</td><td>${esc(r.src)}</td><td>${tw(r.confirmed)}</td>
-    <td>${r.status === 'active' ? `<button class="btn warn" onclick="removeSub('${esc(r.email)}')">取消訂閱</button>` : ''}</td></tr>`).join('');
+    <td>${r.status === 'active' ? `<button class="btn warn" data-act="remove" data-email="${esc(r.email)}">取消訂閱</button> ` : ''}<button class="btn warn" data-act="delete" data-email="${esc(r.email)}">永久刪除</button></td></tr>`).join('');
+  // Email 放在 data 屬性裡，不直接拼進程式碼，避免特殊字元的信箱被當成指令執行
+  $('subsT').querySelectorAll('button[data-act]').forEach((x) => x.onclick = () => (x.dataset.act === 'delete' ? deleteSub : removeSub)(x.dataset.email));
 }
 async function removeSub(email) { if (confirm(`確定幫 ${email} 取消訂閱？`)) { await api('/subs/remove', { email }); loadSubs(); } }
+async function deleteSub(email) {
+  const typed = prompt(`永久刪除 ${email} 的訂閱資料與寄送紀錄，刪除後無法復原。\n（若只是不想再寄信，請用「取消訂閱」。）\n\n確定要刪除，請輸入完整 Email：`);
+  if (typed === null) return;
+  if (typed.trim().toLowerCase() !== email) return alert('輸入的 Email 不一致，沒有刪除任何資料');
+  const j = await api('/subs/delete', { email });
+  alert(j.ok ? `已永久刪除 ${email}` : j.error);
+  loadSubs();
+}
 async function invite() {
   const j = await api('/subs/invite', { emails: $('inv').value });
   $('invMsg').textContent = j.ok ? `已寄出 ${j.invited} 封確認信，略過 ${j.skipped} 筆（格式錯誤、已訂閱、已退訂或無效）${j.note ? '；' + j.note : ''}` : j.error;
