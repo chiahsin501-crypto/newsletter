@@ -29,6 +29,15 @@
   iframe{width:100%;height:520px;border:1px solid #ddd;border-radius:6px;background:#fff}
   #login{max-width:360px;margin:80px auto}
   .hide{display:none}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+  .kpi{background:#fff;border-radius:8px;padding:14px;text-align:center}.kpi small{color:#666;display:block}.kpi b{display:block;font-size:30px;color:#1e3a5f;margin:6px 0}
+  .kpi em{font-style:normal;font-size:12px;color:#666}
+  .charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+  .charts h2 small{font-weight:normal;color:#666;font-size:13px}
+  svg text{font-size:11px;fill:#555}
+  .heat{display:grid;grid-template-columns:28px repeat(7,1fr);gap:2px;font-size:11px;align-items:center}
+  .heat div{text-align:center}.heat .c{height:14px;border-radius:2px}
+  .num{text-align:right}
   #drop{border:2px dashed #9bb3cf;border-radius:8px;padding:16px;margin:8px 0;text-align:center;font-size:14px}
   #drop.over{background:#e7f1fb;border-color:#1e3a5f}
 </style>
@@ -44,7 +53,8 @@
 <div id="app" class="hide">
 <header><b>電子報後台</b>
   <nav>
-    <button data-tab="stats" class="on">數字</button>
+    <button data-tab="dash" class="on">成效</button>
+    <button data-tab="stats">數字</button>
     <button data-tab="subs">訂閱者</button>
     <button data-tab="issues">電子報</button>
     <button data-tab="outbox">寄件紀錄</button>
@@ -54,7 +64,18 @@
 <main>
   <div id="dry" class="note hide">目前是<b>測試模式（DRY_RUN=1）</b>：信件不會真的寄出，只記在「寄件紀錄」。正式上線請把 wrangler.toml 的 DRY_RUN 改成 "0" 再部署。</div>
 
-  <section id="t-stats">
+  <section id="t-dash">
+    <div id="kpis" class="kpis" style="margin-bottom:16px"></div>
+    <div class="charts">
+      <div class="card"><h2>每期開信率 <small id="openAvg"></small></h2><div id="openChart"></div></div>
+      <div class="card"><h2>每期點擊率 <small id="clickAvg"></small></h2><div id="clickChart"></div></div>
+    </div>
+    <div class="card"><h2>最多人開信時間 <small id="peak"></small></h2><div id="heat"></div></div>
+    <div class="card"><h2>每一期明細</h2><div style="overflow-x:auto"><table id="detailT"></table></div>
+      <p style="font-size:13px;color:#666;margin:8px 0 0">開信率、點擊率＝開信（點擊）人數 ÷ 送達數（人數，同一人看多次只算一次）。開信數字僅供參考：部分信箱（如 Apple 郵件）會自動預先載入信件，可能高估。</p></div>
+  </section>
+
+  <section id="t-stats" class="hide">
     <div class="card"><h2>訂閱狀況</h2><div id="tiles" class="tiles"></div></div>
     <div class="card"><h2>訂閱來源（已訂閱）</h2><table id="srcT"></table></div>
     <div class="card"><h2>最近 30 天每日新增與退訂</h2><table id="dailyT"></table></div>
@@ -135,13 +156,74 @@ async function login() {
   catch (e) { $('loginErr').textContent = '登入失敗：' + e.message; }
 }
 function logout() { sessionStorage.removeItem('nl.token'); token = ''; $('app').classList.add('hide'); $('login').classList.remove('hide'); }
-function start() { $('login').classList.add('hide'); $('app').classList.remove('hide'); show('stats'); }
+function start() { $('login').classList.add('hide'); $('app').classList.remove('hide'); show('dash'); }
 
 document.querySelectorAll('nav button[data-tab]').forEach((b) => b.onclick = () => show(b.dataset.tab));
 function show(t) {
   document.querySelectorAll('nav button[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
-  ['stats', 'subs', 'issues', 'outbox'].forEach((x) => $('t-' + x).classList.toggle('hide', x !== t));
-  ({ stats: loadStats, subs: loadSubs, issues: loadIssues, outbox: loadOutbox })[t]();
+  ['dash', 'stats', 'subs', 'issues', 'outbox'].forEach((x) => $('t-' + x).classList.toggle('hide', x !== t));
+  ({ dash: loadDash, stats: loadStats, subs: loadSubs, issues: loadIssues, outbox: loadOutbox })[t]();
+}
+
+// ───── 成效儀表板 ─────
+const WD = ['星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日'];
+const pct = (a, b) => (b > 0 ? (a / b) * 100 : 0);
+const fmt = (n) => Number(n || 0).toLocaleString('en-US');
+function base(s) { return s.delivered > 0 ? s.delivered : s.sent; } // 還沒收到送達通知時，用寄出數當分母
+function lineChart(el, pts, color, avgEl) {
+  // pts: [{label, v, tip}]；v 為百分比
+  if (!pts.length) { el.innerHTML = '<p style="color:#666">還沒有已寄出的電子報</p>'; avgEl.textContent = ''; return; }
+  const W = 480, H = 240, L = 40, R = 14, T = 14, B = 34;
+  const avg = pts.reduce((a, p) => a + p.v, 0) / pts.length;
+  const max = Math.max(10, Math.ceil(Math.max(...pts.map((p) => p.v)) / 10) * 10);
+  const x = (i) => L + (pts.length === 1 ? (W - L - R) / 2 : (i * (W - L - R)) / (pts.length - 1));
+  const y = (v) => T + (1 - v / max) * (H - T - B);
+  const grid = [0, 0.25, 0.5, 0.75, 1].map((f) => { const v = max * f; return `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#e5e5e5"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${Math.round(v)}%</text>`; }).join('');
+  const line = pts.map((p, i) => `${i ? 'L' : 'M'}${x(i)},${y(p.v)}`).join(' ');
+  const dots = pts.map((p, i) => `<circle cx="${x(i)}" cy="${y(p.v)}" r="4" fill="${color}"><title>${esc(p.tip)}</title></circle>`).join('');
+  const step = Math.ceil(pts.length / 8);
+  const labels = pts.map((p, i) => (i % step === 0 || i === pts.length - 1 ? `<text x="${x(i)}" y="${H - 12}" text-anchor="middle">${esc(p.label)}</text>` : '')).join('');
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img">${grid}
+    <line x1="${L}" x2="${W - R}" y1="${y(avg)}" y2="${y(avg)}" stroke="#999" stroke-dasharray="5 4"/>
+    <text x="${W - R}" y="${y(avg) - 4}" text-anchor="end">平均 ${avg.toFixed(1)}%</text>
+    <path d="${line}" fill="none" stroke="${color}" stroke-width="2.5"/>${dots}${labels}</svg>`;
+  avgEl.textContent = `平均 ${avg.toFixed(1)}%`;
+}
+function heatmap(el, heat, peak) {
+  const max = Math.max(1, ...heat.flat());
+  const shade = (n) => (n ? `rgba(30,58,95,${(0.12 + 0.88 * (n / max)).toFixed(2)})` : '#eef1f5');
+  let h = '<div></div>' + WD.map((d) => `<div>${d}</div>`).join('');
+  for (let hr = 0; hr < 24; hr++) {
+    h += `<div style="text-align:right">${hr}</div>`;
+    for (let wd = 0; wd < 7; wd++) {
+      const n = heat[wd][hr];
+      h += `<div class="c" style="background:${shade(n)};${peak && peak.wd === wd && peak.hr === hr ? 'outline:2px solid #d9480f' : ''}" title="${WD[wd]} ${hr}:00　開信 ${n} 次"></div>`;
+    }
+  }
+  el.innerHTML = `<div class="heat">${h}</div><p style="font-size:12px;color:#666">顏色越深＝開信越多；橘框為最高峰。時間為台灣時間，左側數字是小時（0＝0:00–0:59）。</p>`;
+}
+async function loadDash() {
+  const j = await api('/dashboard');
+  $('dry').classList.toggle('hide', !j.dryRun);
+  const c = j.cards;
+  const remain = c.remaining === null
+    ? `<div class="kpi"><small>本月已寄出</small><b>${fmt(c.monthSent)} <span style="font-size:14px">封</span></b><em>Resend 不提供剩餘封數；若要顯示剩餘，請在設定填 MONTHLY_QUOTA</em></div>`
+    : `<div class="kpi"><small>Email 剩餘封數（本月）</small><b>${fmt(c.remaining)} <span style="font-size:14px">封</span></b><em>本月已寄 ${fmt(c.monthSent)} ／ 額度 ${fmt(c.quota)}</em></div>`;
+  $('kpis').innerHTML = remain +
+    `<div class="kpi"><small>有效會員</small><b>${fmt(c.active)}</b><em>待確認 ${fmt(c.pending)} 人</em></div>` +
+    `<div class="kpi"><small>無效會員</small><b>${fmt(c.bad + c.unsub)}</b><em>退信／投訴 ${fmt(c.bad)}　取消訂閱 ${fmt(c.unsub)}</em></div>`;
+  const rows = j.issues.filter((i) => i.stats.sent > 0);
+  const d = (i) => new Date(i.send_at || 0).toLocaleDateString('zh-TW', { month: '2-digit', day: '2-digit' });
+  const pts = (key, name) => rows.map((i) => { const s = i.stats; const v = pct(s[key], base(s)); return { label: d(i), v, tip: `第 ${i.id} 期 ${i.subject}
+${name} ${v.toFixed(1)}%（${s[key] || 0} / ${base(s)}）` }; });
+  lineChart($('openChart'), pts('opened', '開信率'), '#2f6fb3', $('openAvg'));
+  lineChart($('clickChart'), pts('clicked', '點擊率'), '#d9480f', $('clickAvg'));
+  heatmap($('heat'), j.heat, j.peak);
+  $('peak').textContent = j.peak ? `最高峰：${j.peak.hr}:00　${WD[j.peak.wd]}（${j.peak.n} 次）` : '還沒有開信資料';
+  $('detailT').innerHTML = '<tr><th>期</th><th>標題</th><th class="num">寄出</th><th class="num">送達</th><th class="num">退信</th><th class="num">開信</th><th class="num">點擊</th><th class="num">取消訂閱</th></tr>' +
+    rows.slice().reverse().map((i) => { const s = i.stats, b = base(s); return `<tr><td>${i.id}</td><td>${esc(i.subject)}<br><small style="color:#666">${tw(i.send_at)}　${STATUS[i.status] || ''}</small></td>
+      <td class="num">${fmt(s.sent)}</td><td class="num">${fmt(s.delivered)}</td><td class="num">${fmt(s.bounced)}</td>
+      <td class="num">${fmt(s.opened)}<br><small>${pct(s.opened, b).toFixed(1)}%</small></td><td class="num">${fmt(s.clicked)}<br><small>${pct(s.clicked, b).toFixed(1)}%</small></td><td class="num">${fmt(s.unsub)}</td></tr>`; }).join('');
 }
 
 async function loadStats() {
