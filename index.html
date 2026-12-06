@@ -16,6 +16,10 @@
   .hp{position:absolute;left:-9999px}
   small{color:#666}
   body.embed{background:transparent;padding:0}
+  body.compact .intro,body.compact .nm,body.compact small{display:none}
+  body.compact h1{font-size:18px;margin-bottom:8px}
+  body.compact .card{padding:4px;line-height:1.5;font-size:14px}
+  body.compact input[type=email]{padding:10px;margin:4px 0 8px}
   body.embed .card{box-shadow:none;max-width:none;padding:8px}
 </style>
 </head>
@@ -23,13 +27,13 @@
 <div class="card">
   <!-- ===== 要改的地方：電子報名稱與介紹 ===== -->
   <h1>訂閱「國際家庭健康守護學會」</h1>
-  <p>守護家人的健康，從日常的點滴開始。<br>
+  <p class="intro">守護家人的健康，從日常的點滴開始。<br>
   訂閱電子報，讓您隨時掌握健康醫學新知、學會最新活動與課程消息，讓自己與家人擁有更健康幸福的人生。<br>
   歡迎訂閱，您可隨時一鍵取消。</p>
 
   <form id="f">
     <label>Email<input type="email" name="email" required autocomplete="email"></label>
-    <label>稱呼（選填）<input type="text" name="name" maxlength="60"></label>
+    <label class="nm">稱呼（選填）<input type="text" name="name" maxlength="60"></label>
     <!-- 陷阱欄位：人看不到、不會填；機器人會填 -->
     <input class="hp" type="text" name="website" tabindex="-1" autocomplete="off">
     <label><input type="checkbox" name="consent" required> 我同意收到電子報，並已閱讀<a href="privacy.html" target="_blank" rel="noopener">隱私權說明</a></label>
@@ -48,6 +52,7 @@ const WORKER_URL = ['localhost', '127.0.0.1'].includes(location.hostname)
 
 // 嵌入在其他網站（網址加 ?embed=1）時，去掉灰底與外框
 if (new URLSearchParams(location.search).get('embed')) document.body.classList.add('embed');
+if (new URLSearchParams(location.search).get('compact')) document.body.classList.add('compact'); // 精簡版：給側邊欄、頁尾用
 
 const f = document.getElementById('f'), msg = document.getElementById('msg'), btn = document.getElementById('btn');
 f.addEventListener('submit', async (e) => {
