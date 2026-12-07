@@ -29,6 +29,12 @@
   iframe{width:100%;height:520px;border:1px solid #ddd;border-radius:6px;background:#fff}
   #login{max-width:360px;margin:80px auto}
   .hide{display:none}
+  .sub{display:flex;gap:4px;border-bottom:1px solid #ddd;margin-bottom:16px;flex-wrap:wrap}
+  .sub button{background:none;border:0;border-bottom:3px solid transparent;padding:10px 18px;font:inherit;font-weight:600;cursor:pointer;color:#515151}
+  .sub button.on{color:#c23e00;border-bottom-color:#ff5100}
+  .group{display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:#fff;border-radius:8px;padding:14px 16px;margin-bottom:10px}
+  .group .name{flex:1;min-width:180px}.group .name b{color:#c23e00;display:block}.group small{color:#777}
+  .group .stat{width:92px;text-align:center;border-left:2px solid #ffb999}.group .stat b{display:block;font-size:18px}
   .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
   .kpi{background:#fff;border-radius:8px;padding:14px;text-align:center}.kpi small{color:#666;display:block}.kpi b{display:block;font-size:30px;color:#ff5100;margin:6px 0}
   .kpi em{font-style:normal;font-size:12px;color:#666}
@@ -55,7 +61,7 @@
   <nav>
     <button data-tab="dash" class="on">成效</button>
     <button data-tab="stats">數字</button>
-    <button data-tab="subs">訂閱者</button>
+    <button data-tab="subs">名單管理</button>
     <button data-tab="issues">電子報</button>
     <button data-tab="outbox">寄件紀錄</button>
     <button onclick="logout()">登出</button>
@@ -82,19 +88,68 @@
   </section>
 
   <section id="t-subs" class="hide">
+    <div class="sub">
+      <button data-sub="groups" class="on">群組</button>
+      <button data-sub="members">會員管理</button>
+      <button data-sub="import">匯入名單</button>
+      <button data-sub="segment">名單分眾</button>
+    </div>
+
+    <div id="s-groups">
+      <div class="row"><input id="gq" placeholder="搜尋群組名稱" oninput="renderGroups()"></div>
+      <div id="groupList"></div>
+    </div>
+
+    <div id="s-import" class="hide">
+    <div class="card"><h2>匯入名單</h2>
+      <div class="row"><label>匯入到群組 <input id="imGroup" list="groupNames" placeholder="群組名稱（新的或現有的）" style="width:260px"></label></div>
+      <div class="row"><label>選擇 CSV 檔 <input id="imFile" type="file" accept=".csv,.txt,text/csv"></label></div>
+      <p style="font-size:13px;color:#666;margin:4px 0">Excel 請「另存新檔」成 CSV。第一列可寫欄位名稱「Email」「姓名」；也可以直接把資料貼在下面，一行一位：<code>信箱,姓名</code></p>
+      <textarea id="imText" style="min-height:140px" oninput="countImport()"></textarea>
+      <div id="imCount" style="font-size:13px;color:#666"></div>
+      <div class="row"><label><input type="radio" name="imMode" value="confirm" checked onchange="imModeChange()"> 寄確認信，本人按了才算訂閱</label></div>
+      <div class="row"><label><input type="radio" name="imMode" value="direct" onchange="imModeChange()"> 已取得同意，直接列為訂閱</label></div>
+      <div id="imDirect" class="note hide">
+        <div class="row"><input id="imNote" placeholder="同意來源，例如：2026/11 課程報名表勾選同意收電子報" style="flex:1"></div>
+        <label><input id="imAttest" type="checkbox"> 我確認這批名單的每個人都已同意收到本學會電子報</label>
+      </div>
+      <div class="row"><button class="btn" id="imBtn" onclick="doImport()">開始匯入</button></div>
+      <div id="imMsg"></div>
+    </div>
+    </div>
+
+    <div id="s-segment" class="hide">
+    <div class="card"><h2>名單分眾（只計算已訂閱的有效會員）</h2>
+      <div class="row" id="segForm"></div>
+      <div class="row"><b id="segCount"></b></div>
+      <div class="row"><input id="segName" placeholder="新群組名稱"><button class="btn" onclick="saveSegment()">把符合的人存成群組</button><span id="segMsg"></span></div>
+      <p style="font-size:13px;color:#666">「開信、點擊」指電子報（不含確認信與測試信）。部分信箱會自動開信或擋掉追蹤，數字僅供參考。存成的群組是當下的名單；寄電子報時直接設定條件，則以寄出當時為準。</p>
+    </div>
+    </div>
+
+    <div id="s-members" class="hide">
     <div class="card"><h2>邀請訂閱（寄確認信，本人按了才加入）</h2>
       <textarea id="inv" style="min-height:80px" placeholder="一行一個 Email，一次最多 100 個"></textarea>
       <div class="row"><button class="btn" onclick="invite()">寄出確認信</button><span id="invMsg"></span></div>
     </div>
     <div class="card"><h2>訂閱者名單</h2>
       <div class="row">
-        <input id="q" placeholder="搜尋 Email">
+        <input id="q" placeholder="搜尋 Email 或姓名">
+        <select id="gf" onchange="loadSubs()"></select>
         <select id="st"><option value="">全部</option><option value="active">已訂閱</option><option value="pending">待確認</option><option value="unsub">已退訂</option><option value="bad">無效</option></select>
         <button class="btn light" onclick="loadSubs()">查詢</button>
         <button class="btn light" onclick="exportCsv()">匯出 CSV</button>
       </div>
-      <table id="subsT"></table>
+      <div class="row">
+        <input id="addGroup" list="groupNames" placeholder="群組名稱">
+        <button class="btn light" onclick="groupMembers(false)">把勾選的人加入群組</button>
+        <button class="btn light" id="rmBtn" onclick="groupMembers(true)">從目前篩選的群組移出</button>
+        <span id="subsMsg" style="font-size:13px;color:#666"></span>
+      </div>
+      <div style="overflow-x:auto"><table id="subsT"></table></div>
     </div>
+    </div>
+    <datalist id="groupNames"></datalist>
   </section>
 
   <section id="t-issues" class="hide">
@@ -109,6 +164,9 @@
         <input id="testTo" placeholder="測試收件信箱">
         <button class="btn light" onclick="testIssue()">寄測試信</button>
       </div>
+      <div class="row"><b>收件對象</b></div>
+      <div class="row" id="audForm"></div>
+      <div class="row" id="audCount" style="font-size:14px;color:#666"></div>
       <div class="row">
         <label>排程時間（台灣時間）<input id="sendAt" type="datetime-local"></label>
         <button class="btn warn" onclick="schedule()">排程寄出</button>
@@ -162,7 +220,7 @@ document.querySelectorAll('nav button[data-tab]').forEach((b) => b.onclick = () 
 function show(t) {
   document.querySelectorAll('nav button[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
   ['dash', 'stats', 'subs', 'issues', 'outbox'].forEach((x) => $('t-' + x).classList.toggle('hide', x !== t));
-  ({ dash: loadDash, stats: loadStats, subs: loadSubs, issues: loadIssues, outbox: loadOutbox })[t]();
+  ({ dash: loadDash, stats: loadStats, subs: () => showSub(subTab), issues: () => { loadIssues(); loadAudience(); }, outbox: loadOutbox })[t]();
 }
 
 // ───── 成效儀表板 ─────
@@ -238,14 +296,194 @@ async function loadStats() {
     Object.keys(days).sort().reverse().map((d) => `<tr><td>${d}</td><td>${days[d].add || 0}</td><td>${days[d].un || 0}</td></tr>`).join('');
 }
 
+// ───── 名單管理 ─────
+let subTab = 'groups', groups = [], sources = [];
+const BEHAVIOR = { opened: '最近 90 天開過信', clicked: '最近 90 天點過連結', never_opened: '收過信但從沒開過' };
+const SRC = { page: '訂閱頁', 'website-footer': '官網頁尾', 'website-sidebar': '官網側欄', import: '匯入', 'admin-invite': '後台邀請' };
+document.querySelectorAll('.sub button').forEach((b) => b.onclick = () => showSub(b.dataset.sub));
+async function showSub(t) {
+  subTab = t;
+  document.querySelectorAll('.sub button').forEach((b) => b.classList.toggle('on', b.dataset.sub === t));
+  ['groups', 'members', 'import', 'segment'].forEach((x) => $('s-' + x).classList.toggle('hide', x !== t));
+  await loadGroups();
+  if (t === 'members') loadSubs();
+  if (t === 'segment') { segmentForm($('segForm'), countSegment); countSegment(); }
+}
+async function loadGroups() {
+  const j = await api('/groups');
+  groups = j.list; sources = j.sources;
+  $('groupNames').innerHTML = groups.map((g) => `<option value="${esc(g.name)}">`).join('');
+  const cur = $('gf').value;
+  $('gf').innerHTML = '<option value="">所有群組</option>' + groups.map((g) => `<option value="${g.id}">${esc(g.name)}</option>`).join('');
+  $('gf').value = groups.some((g) => String(g.id) === cur) ? cur : '';
+  renderGroups();
+}
+function renderGroups() {
+  const q = $('gq').value.trim().toLowerCase();
+  const rate = (v) => (v === null ? '—' : v.toFixed(1) + '%');
+  const stat = (v, label) => `<div class="stat"><b>${v}</b><small>${label}</small></div>`;
+  const list = groups.filter((g) => g.name.toLowerCase().includes(q));
+  $('groupList').innerHTML = list.map((g) => `<div class="group">
+    <div class="name"><b>${esc(g.name)}</b><small>更新日期 ${tw(g.updated)}${g.pending ? `　待確認 ${g.pending} 人` : ''}</small></div>
+    ${stat(g.valid, '有效會員')}${stat(g.invalid, '無效會員')}${stat(rate(g.openRate), '平均開信')}${stat(rate(g.clickRate), '平均點擊')}
+    <div><button class="btn light" data-g="view" data-id="${g.id}">查看名單</button> <button class="btn light" data-g="rename" data-id="${g.id}">改名</button> <button class="btn warn" data-g="delete" data-id="${g.id}">刪除群組</button></div>
+  </div>`).join('') || '<div class="card">還沒有群組。到「匯入名單」匯入，或到「會員管理」勾選會員加入群組。</div>';
+  $('groupList').querySelectorAll('button[data-g]').forEach((x) => x.onclick = () => groupAct(x.dataset.g, Number(x.dataset.id)));
+}
+async function groupAct(kind, id) {
+  const g = groups.find((x) => x.id === id);
+  if (kind === 'view') { await showSub('members'); $('gf').value = String(id); return loadSubs(); }
+  let j;
+  if (kind === 'rename') {
+    const name = prompt('新的群組名稱', g.name);
+    if (name === null) return;
+    j = await api('/groups/rename', { id, name });
+  } else {
+    if (!confirm(`確定刪除群組「${g.name}」？\n只會解除分組，會員資料仍保留。`)) return;
+    j = await api('/groups/delete', { id });
+  }
+  if (!j.ok) alert(j.error);
+  loadGroups();
+}
 async function loadSubs() {
-  const j = await api(`/subs?q=${encodeURIComponent($('q').value)}&status=${$('st').value}`);
-  $('subsT').innerHTML = '<tr><th>Email</th><th>狀態</th><th>來源</th><th>確認時間</th><th></th></tr>' +
-    j.list.map((r) => `<tr><td>${esc(r.email)}</td><td>${STATUS[r.status] || r.status}</td><td>${esc(r.src)}</td><td>${tw(r.confirmed)}</td>
+  const seg = $('gf').value ? JSON.stringify({ group: Number($('gf').value) }) : '';
+  const j = await api(`/subs?q=${encodeURIComponent($('q').value)}&status=${$('st').value}&segment=${encodeURIComponent(seg)}`);
+  $('rmBtn').classList.toggle('hide', !$('gf').value);
+  $('subsMsg').textContent = `共 ${j.total} 位${j.total > j.list.length ? `，顯示最新 ${j.list.length} 位` : ''}`;
+  $('subsT').innerHTML = '<tr><th><input type="checkbox" id="ckAll"></th><th>Email</th><th>姓名</th><th>狀態</th><th>群組</th><th>來源</th><th>確認時間</th><th></th></tr>' +
+    j.list.map((r) => `<tr><td><input type="checkbox" class="ck" value="${esc(r.email)}"></td><td>${esc(r.email)}</td><td>${esc(r.name)}</td><td>${STATUS[r.status] || r.status}</td><td>${esc(r.groups || '')}</td><td>${esc(SRC[r.src] || r.src)}</td><td>${tw(r.confirmed)}</td>
     <td>${r.status === 'active' ? `<button class="btn warn" data-act="remove" data-email="${esc(r.email)}">取消訂閱</button> ` : ''}<button class="btn warn" data-act="delete" data-email="${esc(r.email)}">永久刪除</button></td></tr>`).join('');
+  $('ckAll').onchange = (e) => $('subsT').querySelectorAll('.ck').forEach((c) => (c.checked = e.target.checked));
   // Email 放在 data 屬性裡，不直接拼進程式碼，避免特殊字元的信箱被當成指令執行
   $('subsT').querySelectorAll('button[data-act]').forEach((x) => x.onclick = () => (x.dataset.act === 'delete' ? deleteSub : removeSub)(x.dataset.email));
 }
+async function groupMembers(remove) {
+  const emails = [...$('subsT').querySelectorAll('.ck:checked')].map((c) => c.value);
+  if (!emails.length) return alert('請先勾選會員');
+  const j = await api('/groups/members', { emails, remove, id: Number($('gf').value), name: $('addGroup').value });
+  if (!j.ok) return alert(j.error);
+  await loadGroups(); await loadSubs();
+  $('subsMsg').textContent = `已${remove ? '移出' : '加入'} ${j.n} 位`;
+}
+
+// ───── 匯入名單 ─────
+// 讀 CSV：支援引號、逗號或 Tab 分隔
+function parseCsv(text) {
+  const t = text.replace(/^\uFEFF/, '');
+  const sep = t.split('\n')[0].includes('\t') ? '\t' : ',';
+  const out = [[]]; let cell = '', quoted = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (quoted) { if (c === '"' && t[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') quoted = false; else cell += c; }
+    else if (c === '"' && !cell) quoted = true;
+    else if (c === sep) { out[out.length - 1].push(cell); cell = ''; }
+    else if (c === '\n') { out[out.length - 1].push(cell); cell = ''; out.push([]); }
+    else if (c !== '\r') cell += c;
+  }
+  out[out.length - 1].push(cell);
+  return out.filter((r) => r.some((x) => x.trim()));
+}
+function importRows() {
+  let rows = parseCsv($('imText').value);
+  if (!rows.length) return { rows: [], bad: 0 };
+  let em = -1, nm = -1;
+  const head = rows[0].map((x) => x.trim().toLowerCase());
+  if (!head.some((x) => x.includes('@'))) { // 第一列是欄位名稱
+    em = head.findIndex((x) => /e-?mail|信箱|電子郵件/.test(x));
+    nm = head.findIndex((x) => /姓名|稱呼|name/.test(x) && !/e-?mail|信箱/.test(x));
+    rows = rows.slice(1);
+  }
+  const good = []; let bad = 0; const seen = new Set();
+  for (const r of rows) {
+    const i = em >= 0 ? em : r.findIndex((x) => x.includes('@'));
+    const email = String(r[i] || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { bad++; continue; }
+    if (seen.has(email)) continue;
+    seen.add(email);
+    const name = nm >= 0 ? r[nm] : (r.find((x, k) => k !== i && x.trim() && !x.includes('@')) || '');
+    good.push({ email, name: String(name || '').trim() });
+  }
+  return { rows: good, bad };
+}
+function countImport() { const r = importRows(); $('imCount').textContent = r.rows.length || r.bad ? `讀到 ${r.rows.length} 個信箱${r.bad ? `，${r.bad} 列沒有正確的信箱會略過` : ''}` : ''; }
+function imModeChange() { $('imDirect').classList.toggle('hide', document.querySelector('input[name=imMode]:checked').value !== 'direct'); }
+$('imFile').onchange = async (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  if (/\.xlsx?$/i.test(f.name)) return ($('imMsg').textContent = '請先在 Excel 另存成 CSV 檔');
+  const bytes = await f.arrayBuffer();
+  let text;
+  try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { text = new TextDecoder('big5').decode(bytes); } // 舊版 Excel 的中文編碼
+  $('imText').value = text; $('imMsg').textContent = ''; countImport();
+};
+async function doImport() {
+  const mode = document.querySelector('input[name=imMode]:checked').value;
+  const { rows } = importRows();
+  const group = $('imGroup').value.trim();
+  const say = (t) => ($('imMsg').textContent = t);
+  if (!group) return say('請填群組名稱');
+  if (!rows.length) return say('沒有可匯入的信箱');
+  if (mode === 'direct' && (!$('imAttest').checked || !$('imNote').value.trim())) return say('直接匯入需要填寫同意來源並勾選聲明');
+  if (!confirm(mode === 'direct' ? `把 ${rows.length} 位直接列為訂閱者，加入群組「${group}」？` : `寄確認信給最多 ${rows.length} 位（已訂閱、退訂、無效的不寄），加入群組「${group}」？`)) return;
+  const size = mode === 'direct' ? 500 : 100;
+  const sum = { added: 0, invited: 0, existing: 0, blocked: 0, invalid: 0 };
+  $('imBtn').disabled = true;
+  let done = 0;
+  try {
+    for (let i = 0; i < rows.length; i += size) {
+      const j = await api('/import', { mode, group, rows: rows.slice(i, i + size), attest: $('imAttest').checked, consentNote: $('imNote').value });
+      if (!j.ok) throw new Error(j.error);
+      Object.keys(sum).forEach((k) => (sum[k] += j[k]));
+      done = Math.min(rows.length, i + size);
+      say(`處理中 ${done} / ${rows.length}…`);
+      if (mode === 'confirm') await new Promise((r) => setTimeout(r, 700)); // 避免寄太快
+    }
+    say(`完成：${mode === 'direct' ? `新增訂閱 ${sum.added}` : `寄出確認信 ${sum.invited}`}、原本已訂閱 ${sum.existing}、退訂或無效未恢復 ${sum.blocked}、格式錯誤 ${sum.invalid}`);
+    $('imText').value = ''; $('imAttest').checked = false; $('imFile').value = ''; countImport();
+  } catch (e) { say(`匯入中斷（已處理 ${done} / ${rows.length}）：${e.message}`); }
+  $('imBtn').disabled = false;
+  loadGroups();
+}
+
+// ───── 分眾條件（分眾頁與寄送對象共用）─────
+function segmentForm(box, onChange) {
+  const keep = readSegment(box);
+  const opt = (v, t) => `<option value="${esc(v)}">${esc(t)}</option>`;
+  box.innerHTML = `<select data-k="group">${opt('', '所有群組')}${groups.map((g) => opt(g.id, g.name)).join('')}</select>
+    <select data-k="behavior">${opt('', '不限開信行為')}${Object.entries(BEHAVIOR).map(([k, v]) => opt(k, v)).join('')}</select>
+    <select data-k="src">${opt('', '不限訂閱來源')}${sources.map((s) => opt(s, '來源：' + (SRC[s] || s))).join('')}</select>
+    <label>加入日期不早於 <input type="date" data-k="since"></label>`;
+  box.querySelectorAll('[data-k]').forEach((el) => {
+    el.value = keep[el.dataset.k] || '';
+    if (el.tagName === 'SELECT' && el.selectedIndex < 0) el.value = '';
+    el.onchange = onChange;
+  });
+}
+function readSegment(box) {
+  const o = {};
+  box.querySelectorAll('[data-k]').forEach((el) => { if (el.value) o[el.dataset.k] = el.dataset.k === 'group' ? Number(el.value) : el.value; });
+  return o;
+}
+const segCountOf = async (seg) => (await api('/segment/count?segment=' + encodeURIComponent(JSON.stringify(seg)))).n;
+function segText(seg) {
+  const g = seg.group && groups.find((x) => x.id === seg.group);
+  const parts = [seg.group ? `群組「${g ? g.name : seg.group}」` : '', BEHAVIOR[seg.behavior] || '', seg.src ? '來源：' + (SRC[seg.src] || seg.src) : '', seg.since ? seg.since + ' 之後加入' : ''].filter(Boolean);
+  return parts.join('＋') || '全部已訂閱者';
+}
+async function countSegment() { $('segCount').textContent = `符合條件：${await segCountOf(readSegment($('segForm')))} 位`; $('segMsg').textContent = ''; }
+async function saveSegment() {
+  const j = await api('/segment/save', { segment: readSegment($('segForm')), name: $('segName').value });
+  if (j.ok) { await loadGroups(); segmentForm($('segForm'), countSegment); }
+  $('segMsg').textContent = j.ok ? `已存成群組，共 ${j.n} 位` : j.error;
+}
+async function loadAudience() { await loadGroups(); segmentForm($('audForm'), countAudience); countAudience(); }
+async function countAudience() { const seg = readSegment($('audForm')); $('audCount').textContent = `${segText(seg)}：目前 ${await segCountOf(seg)} 位`; }
+function setAudience(v) {
+  const seg = v ? JSON.parse(v) : {};
+  $('audForm').querySelectorAll('[data-k]').forEach((el) => (el.value = seg[el.dataset.k] || ''));
+  countAudience();
+}
+
 async function removeSub(email) { if (confirm(`確定幫 ${email} 取消訂閱？`)) { await api('/subs/remove', { email }); loadSubs(); } }
 async function deleteSub(email) {
   const typed = prompt(`永久刪除 ${email} 的訂閱資料與寄送紀錄，刪除後無法復原。\n（若只是不想再寄信，請用「取消訂閱」。）\n\n確定要刪除，請輸入完整 Email：`);
@@ -266,11 +504,11 @@ async function exportCsv() {
   a.download = 'subscribers.csv'; a.click();
 }
 
-function newIssue() { $('isId').value = ''; $('isSubject').value = ''; $('isHtml').value = ''; $('edTitle').textContent = '新增一期電子報'; $('isMsg').textContent = ''; }
+function newIssue() { $('isId').value = ''; $('isSubject').value = ''; $('isHtml').value = ''; $('edTitle').textContent = '新增一期電子報'; $('isMsg').textContent = ''; setAudience(''); }
 async function editIssue(id) {
   const j = await api('/issue?id=' + id);
   $('isId').value = j.issue.id; $('isSubject').value = j.issue.subject; $('isHtml').value = j.issue.html;
-  $('edTitle').textContent = `編輯第 ${id} 期`; window.scrollTo(0, 0);
+  $('edTitle').textContent = `編輯第 ${id} 期`; setAudience(j.issue.segment); window.scrollTo(0, 0);
 }
 async function saveIssue() {
   const j = await api('/issues/save', { id: Number($('isId').value) || undefined, subject: $('isSubject').value, html: $('isHtml').value });
@@ -333,8 +571,10 @@ async function schedule() {
   if (!$('isId').value) return ($('isMsg').textContent = '請先存草稿');
   if (!$('sendAt').value) return ($('isMsg').textContent = '請選排程時間');
   const when = new Date($('sendAt').value);
-  if (!confirm(`確定在 ${when.toLocaleString('zh-TW', { hour12: false })} 寄給所有已訂閱者？`)) return;
-  const j = await api('/issues/schedule', { id: Number($('isId').value), send_at: when.toISOString() });
+  const segment = readSegment($('audForm'));
+  const n = await segCountOf(segment);
+  if (!confirm(`確定在 ${when.toLocaleString('zh-TW', { hour12: false })} 寄出？\n收件對象：${segText(segment)}（目前 ${n} 位）`)) return;
+  const j = await api('/issues/schedule', { id: Number($('isId').value), send_at: when.toISOString(), segment });
   $('isMsg').textContent = j.ok ? `已排程，預計寄給 ${j.active} 位（到時間後 10 分鐘內開始寄）` : j.error;
   loadIssues();
 }
@@ -346,7 +586,7 @@ async function runNow() {
 async function act(path, id) { const j = await api(path, { id }); if (j.note) alert(j.note); loadIssues(); }
 async function loadIssues() {
   const j = await api('/issues');
-  $('issuesT').innerHTML = '<tr><th>期</th><th>標題</th><th>狀態</th><th>排程</th><th>已寄</th><th>開信</th><th>點擊</th><th>退信</th><th>檢舉</th><th></th></tr>' +
+  $('issuesT').innerHTML = '<tr><th>期</th><th>標題</th><th>狀態</th><th>排程</th><th>對象</th><th>已寄</th><th>開信</th><th>點擊</th><th>退信</th><th>檢舉</th><th></th></tr>' +
     j.list.map((i) => {
       const s = i.stats || {};
       const btns = [
@@ -354,7 +594,7 @@ async function loadIssues() {
         ['scheduled', 'sending'].includes(i.status) ? `<button class="btn warn" onclick="act('/issues/cancel',${i.id})">${i.status === 'scheduled' ? '取消排程' : '暫停'}</button>` : '',
         i.status === 'paused' ? `<button class="btn" onclick="act('/issues/resume',${i.id})">繼續寄</button>` : ''
       ].join(' ');
-      return `<tr><td>${i.id}</td><td>${esc(i.subject)}</td><td>${STATUS[i.status] || i.status}</td><td>${tw(i.send_at)}</td>
+      return `<tr><td>${i.id}</td><td>${esc(i.subject)}</td><td>${STATUS[i.status] || i.status}</td><td>${tw(i.send_at)}</td><td>${i.status === 'draft' ? '' : esc(segText(i.segment ? JSON.parse(i.segment) : {}))}</td>
         <td>${i.sent}</td><td>${s.opened || 0}</td><td>${s.clicked || 0}</td><td>${s.bounced || 0}</td><td>${s.complained || 0}</td><td>${btns}</td></tr>`;
     }).join('');
 }
