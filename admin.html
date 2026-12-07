@@ -7,30 +7,30 @@
 <title>電子報後台</title>
 <style>
   body{font-family:system-ui,"Microsoft JhengHei",sans-serif;background:#f4f4f4;margin:0;color:#2b2b2b}
-  header{background:#1e3a5f;color:#fff;padding:12px 16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  header{background:#ff5100;color:#fff;padding:12px 16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   header b{margin-right:auto}
-  nav button{background:transparent;color:#fff;border:1px solid #fff6;border-radius:6px;padding:6px 10px;cursor:pointer}
-  nav button.on{background:#fff;color:#1e3a5f}
+  nav button{background:transparent;color:#fff;border:1px solid #fff9;border-radius:6px;padding:6px 10px;cursor:pointer}
+  nav button.on{background:#fff;color:#c23e00}
   main{max-width:960px;margin:16px auto;padding:0 12px}
   .card{background:#fff;border-radius:8px;padding:16px;margin-bottom:16px}
-  h2{font-size:18px;color:#1e3a5f;margin:0 0 12px}
+  h2{font-size:18px;color:#515151;margin:0 0 12px}
   table{width:100%;border-collapse:collapse;font-size:14px}
   th,td{border-bottom:1px solid #eee;padding:6px;text-align:left;vertical-align:middle}
-  th{background:#1e3a5f;color:#fff}
+  th{background:#515151;color:#fff}
   input,textarea,select{font:inherit;padding:8px;border:1px solid #ccc;border-radius:6px;box-sizing:border-box}
   textarea{width:100%;min-height:260px;font-family:ui-monospace,monospace;font-size:13px}
   .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
-  .btn{padding:8px 14px;border:0;border-radius:6px;background:#1e3a5f;color:#fff;cursor:pointer}
-  .btn.light{background:#e7f1fb;color:#1e3a5f}
+  .btn{padding:8px 14px;border:0;border-radius:6px;background:#ff5100;color:#fff;font-weight:600;cursor:pointer}
+  .btn.light{background:#fff0e9;color:#c23e00}
   .btn.warn{background:#f9ece7;color:#8a3b12}
   .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
-  .tile{background:#e7f1fb;border-radius:8px;padding:12px}.tile b{display:block;font-size:24px}
+  .tile{background:#fff0e9;border-radius:8px;padding:12px}.tile b{display:block;font-size:24px}
   .note{background:#f9eeda;padding:10px;border-radius:6px;margin-bottom:12px}
   iframe{width:100%;height:520px;border:1px solid #ddd;border-radius:6px;background:#fff}
   #login{max-width:360px;margin:80px auto}
   .hide{display:none}
   .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
-  .kpi{background:#fff;border-radius:8px;padding:14px;text-align:center}.kpi small{color:#666;display:block}.kpi b{display:block;font-size:30px;color:#1e3a5f;margin:6px 0}
+  .kpi{background:#fff;border-radius:8px;padding:14px;text-align:center}.kpi small{color:#666;display:block}.kpi b{display:block;font-size:30px;color:#ff5100;margin:6px 0}
   .kpi em{font-style:normal;font-size:12px;color:#666}
   .charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
   .charts h2 small{font-weight:normal;color:#666;font-size:13px}
@@ -38,8 +38,8 @@
   .heat{display:grid;grid-template-columns:28px repeat(7,1fr);gap:2px;font-size:11px;align-items:center}
   .heat div{text-align:center}.heat .c{height:14px;border-radius:2px}
   .num{text-align:right}
-  #drop{border:2px dashed #9bb3cf;border-radius:8px;padding:16px;margin:8px 0;text-align:center;font-size:14px}
-  #drop.over{background:#e7f1fb;border-color:#1e3a5f}
+  #drop{border:2px dashed #ffb999;border-radius:8px;padding:16px;margin:8px 0;text-align:center;font-size:14px}
+  #drop.over{background:#fff0e9;border-color:#ff5100}
 </style>
 </head>
 <body>
@@ -191,16 +191,16 @@ function lineChart(el, pts, color, avgEl) {
 }
 function heatmap(el, heat, peak) {
   const max = Math.max(1, ...heat.flat());
-  const shade = (n) => (n ? `rgba(30,58,95,${(0.12 + 0.88 * (n / max)).toFixed(2)})` : '#eef1f5');
+  const shade = (n) => (n ? `rgba(255,81,0,${(0.12 + 0.88 * (n / max)).toFixed(2)})` : '#f1f1f1');
   let h = '<div></div>' + WD.map((d) => `<div>${d}</div>`).join('');
   for (let hr = 0; hr < 24; hr++) {
     h += `<div style="text-align:right">${hr}</div>`;
     for (let wd = 0; wd < 7; wd++) {
       const n = heat[wd][hr];
-      h += `<div class="c" style="background:${shade(n)};${peak && peak.wd === wd && peak.hr === hr ? 'outline:2px solid #d9480f' : ''}" title="${WD[wd]} ${hr}:00　開信 ${n} 次"></div>`;
+      h += `<div class="c" style="background:${shade(n)};${peak && peak.wd === wd && peak.hr === hr ? 'outline:2px solid #333' : ''}" title="${WD[wd]} ${hr}:00　開信 ${n} 次"></div>`;
     }
   }
-  el.innerHTML = `<div class="heat">${h}</div><p style="font-size:12px;color:#666">顏色越深＝開信越多；橘框為最高峰。時間為台灣時間，左側數字是小時（0＝0:00–0:59）。</p>`;
+  el.innerHTML = `<div class="heat">${h}</div><p style="font-size:12px;color:#666">顏色越深＝開信越多；深色框為最高峰。時間為台灣時間，左側數字是小時（0＝0:00–0:59）。</p>`;
 }
 async function loadDash() {
   const j = await api('/dashboard');
@@ -216,8 +216,8 @@ async function loadDash() {
   const d = (i) => new Date(i.send_at || 0).toLocaleDateString('zh-TW', { month: '2-digit', day: '2-digit' });
   const pts = (key, name) => rows.map((i) => { const s = i.stats; const v = pct(s[key], base(s)); return { label: d(i), v, tip: `第 ${i.id} 期 ${i.subject}
 ${name} ${v.toFixed(1)}%（${s[key] || 0} / ${base(s)}）` }; });
-  lineChart($('openChart'), pts('opened', '開信率'), '#2f6fb3', $('openAvg'));
-  lineChart($('clickChart'), pts('clicked', '點擊率'), '#d9480f', $('clickAvg'));
+  lineChart($('openChart'), pts('opened', '開信率'), '#ff5100', $('openAvg'));
+  lineChart($('clickChart'), pts('clicked', '點擊率'), '#515151', $('clickAvg'));
   heatmap($('heat'), j.heat, j.peak);
   $('peak').textContent = j.peak ? `最高峰：${j.peak.hr}:00　${WD[j.peak.wd]}（${j.peak.n} 次）` : '還沒有開信資料';
   $('detailT').innerHTML = '<tr><th>期</th><th>標題</th><th class="num">寄出</th><th class="num">送達</th><th class="num">退信</th><th class="num">開信</th><th class="num">點擊</th><th class="num">取消訂閱</th></tr>' +
